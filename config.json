@@ -1,0 +1,157 @@
+{
+  "origin": "TPE",
+  "origin_name": "台北桃園",
+  "currency": "TWD",
+  "usd_to_twd_fallback": 32.5,
+  "scan_days_ahead": 90,
+  "start_offset_days": 3,
+  "min_trip_days": 3,
+  "max_trip_days": 10,
+  "nonstop_only": true,
+  "request_delay_sec": [
+    1.2,
+    2.4
+  ],
+  "airlines": {
+    "IT": {
+      "name": "台灣虎航",
+      "en": "Tigerair Taiwan",
+      "type": "LCC",
+      "color": "#e8590c",
+      "baggage_note": "不含託運行李"
+    },
+    "MM": {
+      "name": "樂桃航空",
+      "en": "Peach Aviation",
+      "type": "LCC",
+      "color": "#d63384",
+      "baggage_note": "不含託運行李"
+    },
+    "CX": {
+      "name": "國泰航空",
+      "en": "Cathay Pacific",
+      "type": "FSC",
+      "color": "#006564",
+      "baggage_note": "含託運行李"
+    },
+    "CI": {
+      "name": "中華航空",
+      "en": "China Airlines",
+      "type": "FSC",
+      "color": "#1a4e8a",
+      "baggage_note": "含託運行李"
+    },
+    "BR": {
+      "name": "長榮航空",
+      "en": "EVA Air",
+      "type": "FSC",
+      "color": "#008542",
+      "baggage_note": "含託運行李"
+    },
+    "JX": {
+      "name": "星宇航空",
+      "en": "STARLUX Airlines",
+      "type": "FSC",
+      "color": "#8c6d46",
+      "baggage_note": "含託運行李"
+    }
+  },
+  "routes": [
+    {
+      "code": "NRT",
+      "name": "東京成田",
+      "region": "日本",
+      "enabled": true
+    },
+    {
+      "code": "KIX",
+      "name": "大阪關西",
+      "region": "日本",
+      "enabled": true
+    },
+    {
+      "code": "FUK",
+      "name": "福岡",
+      "region": "日本",
+      "enabled": true
+    },
+    {
+      "code": "OKA",
+      "name": "沖繩那霸",
+      "region": "日本",
+      "enabled": true
+    },
+    {
+      "code": "CTS",
+      "name": "札幌新千歲",
+      "region": "日本",
+      "enabled": true
+    },
+    {
+      "code": "NGO",
+      "name": "名古屋",
+      "region": "日本",
+      "enabled": false
+    },
+    {
+      "code": "SDJ",
+      "name": "仙台",
+      "region": "日本",
+      "enabled": false
+    },
+    {
+      "code": "HKG",
+      "name": "香港",
+      "region": "港澳韓",
+      "enabled": true
+    },
+    {
+      "code": "ICN",
+      "name": "首爾仁川",
+      "region": "港澳韓",
+      "enabled": false
+    }
+  ],
+  "holidays": [
+    {
+      "name": "元旦",
+      "start": "2027-01-01",
+      "end": "2027-01-01"
+    },
+    {
+      "name": "農曆春節",
+      "start": "2027-02-05",
+      "end": "2027-02-10"
+    },
+    {
+      "name": "和平紀念日",
+      "start": "2027-02-28",
+      "end": "2027-03-01"
+    },
+    {
+      "name": "兒童節及清明節",
+      "start": "2027-04-03",
+      "end": "2027-04-06"
+    },
+    {
+      "name": "勞動節",
+      "start": "2027-05-01",
+      "end": "2027-05-01"
+    },
+    {
+      "name": "端午節",
+      "start": "2027-06-09",
+      "end": "2027-06-09"
+    },
+    {
+      "name": "中秋節",
+      "start": "2027-09-15",
+      "end": "2027-09-15"
+    },
+    {
+      "name": "國慶日",
+      "start": "2027-10-10",
+      "end": "2027-10-11"
+    }
+  ]
+}

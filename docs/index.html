@@ -1,0 +1,671 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>台北出發多航空低價機票雷達｜虎航・樂桃・國泰・華航・長榮・星宇</title>
+<style>
+:root {
+  --bg: #f6f7f9;
+  --card: #ffffff;
+  --ink: #18202c;
+  --muted: #64748b;
+  --border: #e2e8f0;
+  --accent: #0f4c81;
+  --green: #15803d;
+  --amber: #b45309;
+  --radius: 14px;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: -apple-system, BlinkMacSystemFont, "Noto Sans TC", "PingFang TC", "Microsoft JhengHei", sans-serif;
+  background: var(--bg);
+  color: var(--ink);
+  line-height: 1.5;
+}
+.wrap { max-width: 1020px; margin: 0 auto; padding: 16px; }
+.banner-sample {
+  background: #fffbeb;
+  border: 1px solid #fcd34d;
+  color: #92400e;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font-size: 13px;
+  margin-bottom: 14px;
+}
+header {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 16px 18px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  justify-content: space-between;
+}
+.brand h1 { margin: 0; font-size: 19px; letter-spacing: -0.2px; }
+.brand .sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
+.top-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+select {
+  padding: 8px 12px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  font-size: 14px;
+  font-weight: 600;
+  background: #fff;
+  color: var(--ink);
+}
+.toggle-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--ink);
+  background: #f1f5f9;
+  padding: 7px 11px;
+  border-radius: 10px;
+  cursor: pointer;
+  user-select: none;
+}
+.hero {
+  margin-top: 14px;
+  background: linear-gradient(135deg, #0f172a 0%, #1e3a5f 100%);
+  color: #fff;
+  border-radius: var(--radius);
+  padding: 20px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+}
+.hero .kicker { font-size: 12px; opacity: 0.8; letter-spacing: 0.5px; }
+.hero .price { font-size: 34px; font-weight: 800; margin: 4px 0; }
+.hero .meta { font-size: 14px; opacity: 0.92; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.btn-book {
+  display: inline-block;
+  background: #f97316;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 700;
+  font-size: 14px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  white-space: nowrap;
+}
+.btn-book:hover { opacity: 0.92; }
+.btn-book-sm {
+  background: var(--accent);
+  color: #fff;
+  text-decoration: none;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.sticky-bar {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  background: rgba(246, 247, 249, 0.94);
+  backdrop-filter: blur(8px);
+  padding: 12px 0;
+  margin-top: 8px;
+  border-bottom: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.row-label { font-size: 12px; font-weight: 700; color: var(--muted); min-width: 42px; }
+.chip {
+  border: 1px solid var(--border);
+  background: #fff;
+  color: var(--ink);
+  font-size: 12.5px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  transition: all 0.12s;
+}
+.chip.active {
+  background: var(--ink);
+  color: #fff;
+  border-color: var(--ink);
+}
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 2px 8px;
+  border-radius: 6px;
+  color: #fff;
+}
+.tag {
+  display: inline-block;
+  font-size: 11.5px;
+  padding: 2px 7px;
+  border-radius: 6px;
+  background: #eef2f7;
+  color: #334155;
+}
+.tag.hol { background: #fef3c7; color: #92400e; }
+.tag.lcc { background: #fff1f2; color: #be123c; }
+.tag.fsc { background: #ecfdf5; color: #047857; }
+section { margin-top: 18px; }
+h2 { font-size: 16px; margin: 0 0 10px 0; }
+.grid-days {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+}
+.day-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px;
+  cursor: pointer;
+  transition: transform 0.12s, border-color 0.12s;
+}
+.day-card:hover { transform: translateY(-2px); border-color: var(--accent); }
+.day-card .d-title { font-size: 13px; font-weight: 700; color: var(--muted); }
+.day-card .d-price { font-size: 20px; font-weight: 800; margin: 4px 0; color: var(--ink); }
+.day-card .d-sub { font-size: 11.5px; color: var(--muted); }
+.month-bars {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.m-row {
+  display: grid;
+  grid-template-columns: 70px 1fr 90px;
+  gap: 10px;
+  align-items: center;
+  cursor: pointer;
+}
+.m-track { background: #eef2f7; height: 22px; border-radius: 6px; overflow: hidden; }
+.m-fill { height: 100%; border-radius: 6px; transition: width 0.2s; }
+.combo-list { display: flex; flex-direction: column; gap: 8px; }
+.combo-card {
+  background: var(--card);
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+}
+.combo-left { display: flex; flex-direction: column; gap: 5px; }
+.combo-dates { font-size: 15px; font-weight: 700; display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.combo-tags { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.combo-right { display: flex; align-items: center; gap: 12px; }
+.combo-price { font-size: 20px; font-weight: 800; color: var(--green); text-align: right; }
+.combo-price small { display: block; font-size: 11px; font-weight: 400; color: var(--muted); }
+.more-btn {
+  margin-top: 8px;
+  background: #fff;
+  border: 1px solid var(--border);
+  padding: 7px 14px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 13px;
+}
+.empty {
+  background: var(--card);
+  border: 1px dashed var(--border);
+  border-radius: var(--radius);
+  padding: 28px;
+  text-align: center;
+  color: var(--muted);
+}
+footer {
+  margin: 28px 0 18px;
+  font-size: 12px;
+  color: var(--muted);
+  text-align: center;
+}
+</style>
+</head>
+<body>
+<div class="wrap" id="app">載入票價資料中...</div>
+
+<script>
+"use strict";
+
+const state = {
+  data: null,
+  route: localStorage.getItem("flight-radar-route") || "",
+  month: "all",
+  days: "all",
+  holidayOnly: false,
+  allowMix: true,
+  selectedAirlines: new Set(),
+  expanded: {},
+  combos: []
+};
+
+function fmtPrice(n) {
+  return "NT$" + Number(n).toLocaleString("zh-TW");
+}
+
+function addDays(iso, offset) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(Date.UTC(y, m - 1, d + offset));
+  return dt.toISOString().slice(0, 10);
+}
+
+function weekdayZh(iso) {
+  const names = ["日", "一", "二", "三", "四", "五", "六"];
+  const [y, m, d] = iso.split("-").map(Number);
+  return names[new Date(Date.UTC(y, m - 1, d)).getUTCDay()];
+}
+
+function calcHolidayAndLeave(startIso, endIso, holidays) {
+  const holDates = new Map();
+  for (const h of holidays || []) {
+    let cur = h.start;
+    while (cur <= h.end) {
+      holDates.set(cur, h.name);
+      cur = addDays(cur, 1);
+    }
+  }
+  const matched = new Set();
+  let leave = 0;
+  let cur = startIso;
+  while (cur <= endIso) {
+    const [y, m, d] = cur.split("-").map(Number);
+    const wd = new Date(Date.UTC(y, m - 1, d)).getUTCDay();
+    if (holDates.has(cur)) {
+      matched.add(holDates.get(cur));
+    } else if (wd !== 0 && wd !== 6) {
+      leave++;
+    }
+    cur = addDays(cur, 1);
+  }
+  return { holidays: Array.from(matched), leave };
+}
+
+function googleFlightsUrl(origin, dest, depDate, retDate) {
+  const q = encodeURIComponent(`Flights from ${origin} to ${dest} on ${depDate} through ${retDate}`);
+  return `https://www.google.com/travel/flights?q=${q}&curr=TWD&hl=zh-TW`;
+}
+
+function buildCombos() {
+  const d = state.data;
+  if (!d || !d.routes || !d.routes[state.route]) {
+    state.combos = [];
+    return;
+  }
+  const r = d.routes[state.route];
+  const minD = d.min_trip_days || 3;
+  const maxD = d.max_trip_days || 10;
+  const activeAirlines = state.selectedAirlines;
+  const combos = [];
+
+  for (const [outDate, outFares] of Object.entries(r.outbound || {})) {
+    const outEntries = Object.entries(outFares).filter(([ac]) => activeAirlines.has(ac));
+    if (!outEntries.length) continue;
+
+    for (let days = minD; days <= maxD; days++) {
+      const retDate = addDays(outDate, days - 1);
+      const inFares = (r.inbound || {})[retDate];
+      if (!inFares) continue;
+
+      const inEntries = Object.entries(inFares).filter(([ac]) => activeAirlines.has(ac));
+      if (!inEntries.length) continue;
+
+      let bestPair = null;
+      for (const [outAc, outInfo] of outEntries) {
+        for (const [inAc, inInfo] of inEntries) {
+          if (!state.allowMix && outAc !== inAc) continue;
+          const total = outInfo.price + inInfo.price;
+          if (!bestPair || total < bestPair.total) {
+            bestPair = { total, outAc, outInfo, inAc, inInfo };
+          }
+        }
+      }
+      if (!bestPair) continue;
+
+      const hl = calcHolidayAndLeave(outDate, retDate, d.holidays);
+      combos.push({
+        outDate,
+        retDate,
+        month: outDate.slice(0, 7),
+        days,
+        total: bestPair.total,
+        outAc: bestPair.outAc,
+        inAc: bestPair.inAc,
+        outDep: bestPair.outInfo.dep || "",
+        inDep: bestPair.inInfo.dep || "",
+        holidays: hl.holidays,
+        leave: hl.leave
+      });
+    }
+  }
+
+  combos.sort((a, b) => a.total - b.total || a.outDate.localeCompare(b.outDate) || a.days - b.days);
+  state.combos = combos;
+}
+
+function getFilteredCombos() {
+  return state.combos.filter(c => {
+    if (state.month !== "all" && c.month !== state.month) return false;
+    if (state.days !== "all" && c.days !== Number(state.days)) return false;
+    if (state.holidayOnly && c.holidays.length === 0) return false;
+    return true;
+  });
+}
+
+function airlineBadge(code) {
+  const info = (state.data.airlines || {})[code] || { name: code, color: "#475569" };
+  return `<span class="badge" style="background:${info.color}">${info.name}</span>`;
+}
+
+function render() {
+  const d = state.data;
+  const app = document.getElementById("app");
+  if (!d) return;
+
+  const filtered = getFilteredCombos();
+  const best = filtered[0];
+  const sameMinCount = best ? filtered.filter(c => c.total === best.total).length : 0;
+
+  // 依區域分組航線選單
+  const regions = {};
+  for (const r of d.route_list || []) {
+    (regions[r.region] = regions[r.region] || []).push(r);
+  }
+  const routeOpts = Object.entries(regions).map(([reg, items]) =>
+    `<optgroup label="${reg}">${items.map(it =>
+      `<option value="${it.code}" ${it.code === state.route ? "selected" : ""}>${it.name} (${it.code})</option>`
+    ).join("")}</optgroup>`
+  ).join("");
+
+  // 航空公司篩選晶片
+  const allCodes = Object.keys(d.airlines || {});
+  const airlineChips = allCodes.map(code => {
+    const a = d.airlines[code];
+    const active = state.selectedAirlines.has(code) ? "active" : "";
+    return `<button class="chip ${active}" data-airline="${code}"><span class="dot" style="background:${a.color}"></span>${a.name}</button>`;
+  }).join("");
+
+  const monthChips = [`<button class="chip ${state.month === "all" ? "active" : ""}" data-month="all">總覽</button>`]
+    .concat((d.display_months || []).map(m =>
+      `<button class="chip ${state.month === m ? "active" : ""}" data-month="${m}">${m.slice(5)}月</button>`
+    )).join("");
+
+  const dayChips = [`<button class="chip ${state.days === "all" ? "active" : ""}" data-days="all">全部</button>`]
+    .concat(Array.from({ length: (d.max_trip_days || 10) - (d.min_trip_days || 3) + 1 }, (_, i) => {
+      const n = (d.min_trip_days || 3) + i;
+      return `<button class="chip ${String(state.days) === String(n) ? "active" : ""}" data-days="${n}">${n}天</button>`;
+    })).join("");
+
+  let heroHtml = "";
+  if (best) {
+    const outInfo = d.airlines[best.outAc] || {};
+    const inInfo = d.airlines[best.inAc] || {};
+    const hasLcc = outInfo.type === "LCC" || inInfo.type === "LCC";
+    heroHtml = `
+      <div class="hero">
+        <div>
+          <div class="kicker">目前條件最低來回含稅價（${d.origin} ⇄ ${state.route}${sameMinCount > 1 ? `｜同低價共 ${sameMinCount} 組` : ""}）</div>
+          <div class="price">${fmtPrice(best.total)}</div>
+          <div class="meta">
+            <span>${best.outDate}(${weekdayZh(best.outDate)}) → ${best.retDate}(${weekdayZh(best.retDate)})</span>
+            <span>${best.days}天${best.days - 1}夜</span>
+            ${airlineBadge(best.outAc)} ${best.outAc !== best.inAc ? "＋ " + airlineBadge(best.inAc) : ""}
+            <span>請假 ${best.leave} 天</span>
+            ${best.holidays.length ? `<span>🎉 ${best.holidays.join("・")}</span>` : ""}
+            ${hasLcc ? `<span>⚠️ 含廉航（未含託運行李）</span>` : `<span>✓ 傳統航空（含託運行李）</span>`}
+          </div>
+        </div>
+        <a class="btn-book" target="_blank" rel="noopener" href="${googleFlightsUrl(d.origin, state.route, best.outDate, best.retDate)}">到 Google Flights 訂票 →</a>
+      </div>`;
+  } else {
+    heroHtml = `<div class="empty" style="margin-top:14px">目前篩選條件查無符合的來回組合，請放寬航空公司或假期條件。</div>`;
+  }
+
+  let bodyHtml = "";
+  if (state.month === "all") {
+    // 總覽：各天數最低價 + 每月最低價長條熱圖
+    const dayCards = [];
+    for (let n = (d.min_trip_days || 3); n <= (d.max_trip_days || 10); n++) {
+      const m = filtered.find(c => c.days === n);
+      if (!m) continue;
+      dayCards.push(`
+        <div class="day-card" data-jump-days="${n}">
+          <div class="d-title">${n}天${n - 1}夜</div>
+          <div class="d-price">${fmtPrice(m.total)}</div>
+          <div style="margin-bottom:4px">${airlineBadge(m.outAc)}${m.outAc !== m.inAc ? " " + airlineBadge(m.inAc) : ""}</div>
+          <div class="d-sub">${m.outDate.slice(5)} → ${m.retDate.slice(5)}｜請 ${m.leave} 天</div>
+        </div>
+      `);
+    }
+
+    const monthStats = (d.display_months || []).map(ym => {
+      const hit = filtered.find(c => c.month === ym);
+      return { ym, price: hit ? hit.total : null, combo: hit };
+    }).filter(x => x.price !== null);
+
+    const minP = Math.min(...monthStats.map(x => x.price), Infinity);
+    const maxP = Math.max(...monthStats.map(x => x.price), 1);
+
+    const monthBars = monthStats.map(x => {
+      const ratio = maxP === minP ? 0 : (x.price - minP) / (maxP - minP);
+      const hue = Math.round(135 - ratio * 125); // 綠 -> 紅
+      const pct = Math.max(18, Math.round((x.price / maxP) * 100));
+      return `
+        <div class="m-row" data-jump-month="${x.ym}">
+          <strong>${x.ym}</strong>
+          <div class="m-track"><div class="m-fill" style="width:${pct}%;background:hsl(${hue},70%,46%)"></div></div>
+          <strong style="text-align:right">${fmtPrice(x.price)}</strong>
+        </div>`;
+    }).join("");
+
+    bodyHtml = `
+      <section>
+        <h2>各天數最低價（點擊篩選天數）</h2>
+        <div class="grid-days">${dayCards.join("") || '<div class="empty">無資料</div>'}</div>
+      </section>
+      <section>
+        <h2>每月最低價熱圖（點擊查看單月明細）</h2>
+        <div class="month-bars">${monthBars || '<div class="empty">無資料</div>'}</div>
+      </section>
+    `;
+  } else {
+    // 單月明細
+    const groups = new Map();
+    for (const c of filtered) {
+      if (!groups.has(c.days)) groups.set(c.days, []);
+      groups.get(c.days).push(c);
+    }
+    const sortedDays = Array.from(groups.keys()).sort((a, b) => a - b);
+    bodyHtml = sortedDays.map(n => {
+      const list = groups.get(n);
+      const limit = state.expanded[n] || 5;
+      const shown = list.slice(0, limit);
+      const cards = shown.map((c, idx) => {
+        const outType = (d.airlines[c.outAc] || {}).type;
+        const inType = (d.airlines[c.inAc] || {}).type;
+        const lccTag = (outType === "LCC" || inType === "LCC")
+          ? `<span class="tag lcc">含廉航・不含託運</span>`
+          : `<span class="tag fsc">傳統航空・含託運</span>`;
+        return `
+          <div class="combo-card">
+            <div class="combo-left">
+              <div class="combo-dates">
+                <span class="tag">#${idx + 1}</span>
+                <span>${c.outDate}(${weekdayZh(c.outDate)}) ${c.outDep} → ${c.retDate}(${weekdayZh(c.retDate)}) ${c.inDep}</span>
+              </div>
+              <div class="combo-tags">
+                ${airlineBadge(c.outAc)}${c.outAc !== c.inAc ? " ＋ " + airlineBadge(c.inAc) : ""}
+                ${lccTag}
+                <span class="tag">請假 ${c.leave} 天</span>
+                ${c.holidays.map(h => `<span class="tag hol">🎉 ${h}</span>`).join("")}
+              </div>
+            </div>
+            <div class="combo-right">
+              <div class="combo-price">${fmtPrice(c.total)}<small>來回含稅估算</small></div>
+              <a class="btn-book-sm" target="_blank" rel="noopener" href="${googleFlightsUrl(d.origin, state.route, c.outDate, c.retDate)}">訂票</a>
+            </div>
+          </div>`;
+      }).join("");
+      const moreBtn = list.length > limit
+        ? `<button class="more-btn" data-more="${n}">看更多（還有 ${list.length - limit} 組）</button>`
+        : "";
+      return `<section><h2>${state.month}｜${n}天${n - 1}夜（共 ${list.length} 組）</h2><div class="combo-list">${cards}</div>${moreBtn}</section>`;
+    }).join("") || `<div class="empty" style="margin-top:16px">本月無符合條件的組合</div>`;
+  }
+
+  app.innerHTML = `
+    ${d.is_sample ? `<div class="banner-sample">⚠️ 目前顯示為<strong>示範結構資料</strong>。部署至 GitHub 後，請至 Actions 執行「Update Flight Fares」即可自動抓取真實多航空票價。</div>` : ""}
+    <header>
+      <div class="brand">
+        <h1>✈️ ${d.origin_name}出發・多航空低價機票雷達</h1>
+        <div class="sub">資料更新：${d.updated_at}（來源：${d.engine}｜每 6 小時自動更新）</div>
+      </div>
+      <div class="top-controls">
+        <select id="routeSelect">${routeOpts}</select>
+        <label class="toggle-label"><input type="checkbox" id="mixToggle" ${state.allowMix ? "checked" : ""}> 允許去回不同航空混搭</label>
+      </div>
+    </header>
+    ${heroHtml}
+    <div class="sticky-bar">
+      <div class="chip-row">
+        <span class="row-label">航空</span>
+        <button class="chip" data-preset="all">全選</button>
+        <button class="chip" data-preset="FSC">僅傳統航空</button>
+        <button class="chip" data-preset="LCC">僅廉航</button>
+        ${airlineChips}
+      </div>
+      <div class="chip-row"><span class="row-label">月份</span>${monthChips}</div>
+      <div class="chip-row">
+        <span class="row-label">天數</span>${dayChips}
+        <button class="chip ${state.holidayOnly ? "active" : ""}" id="holBtn" style="margin-left:auto">🎉 只看碰到假期</button>
+      </div>
+    </div>
+    ${bodyHtml}
+    <footer>個人自用機票追蹤工具（GitHub Actions + GitHub Pages 免費雲端架構）｜實際價格與剩餘機位請以 Google Flights 與各航空公司官網為準</footer>
+  `;
+
+  bindEvents();
+}
+
+function bindEvents() {
+  document.getElementById("routeSelect").addEventListener("change", e => {
+    state.route = e.target.value;
+    localStorage.setItem("flight-radar-route", state.route);
+    state.expanded = {};
+    buildCombos();
+    render();
+  });
+  document.getElementById("mixToggle").addEventListener("change", e => {
+    state.allowMix = e.target.checked;
+    buildCombos();
+    render();
+  });
+  document.getElementById("holBtn").addEventListener("click", () => {
+    state.holidayOnly = !state.holidayOnly;
+    render();
+  });
+  document.querySelectorAll("[data-preset]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const p = btn.dataset.preset;
+      const all = Object.entries(state.data.airlines || {});
+      state.selectedAirlines = new Set(
+        all.filter(([, v]) => p === "all" || v.type === p).map(([k]) => k)
+      );
+      buildCombos();
+      render();
+    });
+  });
+  document.querySelectorAll("[data-airline]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const ac = btn.dataset.airline;
+      if (state.selectedAirlines.has(ac)) {
+        if (state.selectedAirlines.size > 1) state.selectedAirlines.delete(ac);
+      } else {
+        state.selectedAirlines.add(ac);
+      }
+      buildCombos();
+      render();
+    });
+  });
+  document.querySelectorAll("[data-month]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.month = btn.dataset.month;
+      state.expanded = {};
+      render();
+    });
+  });
+  document.querySelectorAll("[data-days]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      state.days = btn.dataset.days;
+      render();
+    });
+  });
+  document.querySelectorAll("[data-jump-days]").forEach(el => {
+    el.addEventListener("click", () => {
+      state.days = el.dataset.jumpDays;
+      state.month = (state.data.display_months || [])[0] || "all";
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+  document.querySelectorAll("[data-jump-month]").forEach(el => {
+    el.addEventListener("click", () => {
+      state.month = el.dataset.jumpMonth;
+      render();
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  });
+  document.querySelectorAll("[data-more]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const n = Number(btn.dataset.more);
+      state.expanded[n] = (state.expanded[n] || 5) + 10;
+      render();
+    });
+  });
+}
+
+async function init() {
+  try {
+    const res = await fetch("data.json", { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    state.data = await res.json();
+    const codes = Object.keys(state.data.airlines || {});
+    state.selectedAirlines = new Set(codes);
+    const validRoutes = (state.data.route_list || []).map(r => r.code);
+    if (!state.route || !validRoutes.includes(state.route)) {
+      state.route = validRoutes[0] || "NRT";
+    }
+    buildCombos();
+    render();
+  } catch (err) {
+    document.getElementById("app").innerHTML = `
+      <div class="empty">
+        <h3>無法讀取 data.json</h3>
+        <p>若您在本機直接雙擊開啟 HTML，瀏覽器會因安全限制擋住本地 fetch。請部署至 GitHub Pages，或在專案目錄執行 <code>python -m http.server -d docs 8000</code> 後開啟 <code>http://localhost:8000</code>。</p>
+      </div>`;
+  }
+}
+
+init();
+</script>
+</body>
+</html>
