@@ -1,10 +1,7 @@
 #!/usr/bin/env python3
 """
-多航空低價機票抓價引擎（3 執行緒併發加速版，適用 GitHub Actions 免費雲端排程）
+多航空低價機票抓價引擎（3 執行緒併發加速版，相容 fast-flights v3 / v2）
 支援追蹤：台灣虎航 (IT)、樂桃 (MM)、中華航空 (CI)、長榮航空 (BR)、星宇航空 (JX)
-
-預設模式：使用開源 fast-flights 直接查詢 Google Flights（完全免費、免 API Key）
-備援模式：若設定環境變數 SERPAPI_API_KEY，會自動切換改用 SerpApi Google Flights 引擎
 """
 
 import argparse
@@ -37,6 +34,9 @@ AIRLINE_PATTERNS = {
     "JX": ["starlux", "星宇"],
 }
 
+_DEBUG_PRINTED = False
+_DEBUG_LOCK = threading.Lock()
+
 
 def load_json(path: Path, default: Any) -> Any:
     if path.exists():
@@ -64,7 +64,13 @@ def parse_price_twd(raw_price: Any, usd_to_twd: float) -> Optional[int]:
     if raw_price is None:
         return None
     if isinstance(raw_price, (int, float)):
-        return int(round(raw_price)) if raw_price > 0 else None
+        val = int(round(raw_price))
+        if val <= 0:
+            return None
+        # 若回傳純數字且小於 1500，通常是美元計價，自動換算台幣
+        if val < 1500:
+            return int(round(val * usd_to_twd))
+        return val
     text = str(raw_price).strip()
     if not text:
         return None
@@ -81,6 +87,41 @@ def parse_price_twd(raw_price: Any, usd_to_twd: float) -> Optional[int]:
     return val
 
 
+def fmt_time_field(val: Any) -> str:
+    """將 fast-flights v3 的 SimpleDatetime 物件或字串統一格式化為 HH:MM。"""
+    if val is None:
+        return ""
+    if hasattr(val, "time") and isinstance(val.time, (tuple, list)) and len(val.time) >= 2:
+        return f"{int(val.time[0]):02d}:{int(val.time[1]):02d}"
+    if hasattr(val, "hour") and hasattr(val, "minute"):
+        return f"{int(val.hour):02d}:{int(val.minute):02d}"
+    s = str(val).strip()
+    m = re.search(r"(\d{1,2}:\d{2})", s)
+    return m.group(1) if m else s[:16]
+
+
+def fmt_duration_field(val: Any) -> str:
+    if val is None:
+        return ""
+    if isinstance(val, (int, float)) and val > 0:
+        mins = int(round(val))
+        return f"{mins // 60}h{mins % 60:02d}m"
+    return str(val)[:16]
+
+
+def extract_flight_list(res: Any) -> List[Any]:
+    """相容 fast-flights v3（直接回傳 list / ResultList）與 v2（回傳物件含 .flights）。"""
+    if res is None:
+        return []
+    if isinstance(res, list):
+        return res
+    if hasattr(res, "flights") and res.flights is not None:
+        return list(res.flights)
+    if hasattr(res, "__iter__") and not isinstance(res, (str, bytes, dict)):
+        return list(res)
+    return []
+
+
 def fetch_one_way_fast_flights(
     origin: str,
     dest: str,
@@ -89,28 +130,36 @@ def fetch_one_way_fast_flights(
     nonstop_only: bool,
     usd_to_twd: float,
 ) -> Dict[str, Dict[str, Any]]:
-    """使用 fast-flights 查詢單日單程各目標航空最低價（相容 v2 / v3 API）。"""
+    """使用 fast-flights 查詢單日單程各目標航空最低價（相容 v3 / v2 API）。"""
+    global _DEBUG_PRINTED
     best_by_airline: Dict[str, Dict[str, Any]] = {}
 
     try:
         from fast_flights import FlightQuery, Passengers, create_query, get_flights
 
-        query = create_query(
-            flights=[
-                FlightQuery(
-                    date=flight_date,
-                    from_airport=origin,
-                    to_airport=dest,
-                    max_stops=0 if nonstop_only else 1,
-                    airlines=allowed_codes,
-                )
-            ],
-            seat="economy",
-            trip="one-way",
-            passengers=Passengers(adults=1),
+        fq = FlightQuery(
+            date=flight_date,
+            from_airport=origin,
+            to_airport=dest,
+            max_stops=0 if nonstop_only else 1,
         )
+        try:
+            query = create_query(
+                flights=[fq],
+                seat="economy",
+                trip="one-way",
+                passengers=Passengers(adults=1),
+                currency="TWD",
+            )
+        except TypeError:
+            query = create_query(
+                flights=[fq],
+                seat="economy",
+                trip="one-way",
+                passengers=Passengers(adults=1),
+            )
         res = get_flights(query)
-        flights = getattr(res, "flights", None) or []
+        flights = extract_flight_list(res)
     except ImportError:
         from fast_flights import FlightData, Passengers, get_flights
 
@@ -121,12 +170,31 @@ def fetch_one_way_fast_flights(
             passengers=Passengers(adults=1),
             fetch_mode="fallback",
         )
-        flights = getattr(res, "flights", None) or []
+        flights = extract_flight_list(res)
+
+    with _DEBUG_LOCK:
+        if not _DEBUG_PRINTED:
+            _DEBUG_PRINTED = True
+            sample_repr = repr(flights[0])[:300] if flights else f"empty (res_type={type(res).__name__})"
+            print(f"[診斷] {origin}->{dest} {flight_date} 取得 {len(flights)} 筆｜首筆結構：{sample_repr}")
 
     for f in flights:
-        stops = getattr(f, "stops", 0)
-        if nonstop_only and stops not in (0, "0", "Nonstop", None):
-            continue
+        # 判斷轉機次數（v3 用 len(f.flights)-1，v2 用 f.stops）
+        legs = getattr(f, "flights", None)
+        if isinstance(legs, list) and len(legs) > 0:
+            if nonstop_only and len(legs) > 1:
+                continue
+            dep_raw = getattr(legs[0], "departure", None)
+            arr_raw = getattr(legs[-1], "arrival", None)
+            total_mins = sum(getattr(leg, "duration", 0) or 0 for leg in legs if isinstance(getattr(leg, "duration", None), (int, float)))
+            dur_raw = total_mins if total_mins > 0 else getattr(legs[0], "duration", "")
+        else:
+            stops = getattr(f, "stops", 0)
+            if nonstop_only and stops not in (0, "0", "Nonstop", None):
+                continue
+            dep_raw = getattr(f, "departure", "")
+            arr_raw = getattr(f, "arrival", "")
+            dur_raw = getattr(f, "duration", "")
 
         raw_airlines = getattr(f, "airlines", None) or getattr(f, "name", "")
         if isinstance(raw_airlines, list):
@@ -142,17 +210,13 @@ def fetch_one_way_fast_flights(
         if not price:
             continue
 
-        dep_time = str(getattr(f, "departure", "") or "")
-        arr_time = str(getattr(f, "arrival", "") or "")
-        duration = str(getattr(f, "duration", "") or "")
-
         prev = best_by_airline.get(code)
         if prev is None or price < prev["price"]:
             best_by_airline[code] = {
                 "price": price,
-                "dep": dep_time[:16],
-                "arr": arr_time[:16],
-                "dur": duration[:16],
+                "dep": fmt_time_field(dep_raw),
+                "arr": fmt_time_field(arr_raw),
+                "dur": fmt_duration_field(dur_raw),
             }
 
     return best_by_airline
@@ -271,7 +335,6 @@ def main():
     else:
         routes_cfg = enabled_routes
 
-    # 僅保留目前啟用航線與允許航空公司的舊快取（自動清掉已移除的航空如 CX 與停用航點）
     routes_out: Dict[str, Any] = {}
     for code, rdata in existing_routes.items():
         if code not in enabled_codes:
@@ -378,6 +441,8 @@ def main():
     OUTPUT_PATH.parent.mkdir(parents=True, exist_ok=True)
     OUTPUT_PATH.write_text(json.dumps(output_payload, ensure_ascii=False, separators=(",", ":")), encoding="utf-8")
     print(f"[完成] 已寫入 {OUTPUT_PATH}（警告 {len(warnings)} 筆）")
+    if warnings:
+        print(f"[首筆警告範例] {warnings[0]}")
 
 
 if __name__ == "__main__":
