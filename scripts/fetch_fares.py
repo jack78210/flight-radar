@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """
-多航空低價機票抓價引擎（適用 GitHub Actions 免費雲端排程）
-支援追蹤：台灣虎航 (IT)、樂桃 (MM)、國泰 (CX)、中華航空 (CI)、長榮航空 (BR)、星宇航空 (JX)
+多航空低價機票抓價引擎（3 執行緒併發加速版，適用 GitHub Actions 免費雲端排程）
+支援追蹤：台灣虎航 (IT)、樂桃 (MM)、中華航空 (CI)、長榮航空 (BR)、星宇航空 (JX)
 
 預設模式：使用開源 fast-flights 直接查詢 Google Flights（完全免費、免 API Key）
-備援模式：若設定環境變數 SERPAPI_API_KEY，可選擇改用 SerpApi Google Flights 引擎提升穩定度
+備援模式：若設定環境變數 SERPAPI_API_KEY，會自動切換改用 SerpApi Google Flights 引擎
 """
 
 import argparse
@@ -13,10 +13,12 @@ import os
 import random
 import re
 import sys
+import threading
 import time
-from datetime import date, datetime, timedelta, timezone
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, List, Optional, Tuple
 
 import requests
 
@@ -30,7 +32,6 @@ TAIPEI_TZ = timezone(timedelta(hours=8))
 AIRLINE_PATTERNS = {
     "IT": ["tigerair", "台灣虎航", "虎航"],
     "MM": ["peach", "樂桃"],
-    "CX": ["cathay", "國泰"],
     "CI": ["china airlines", "中華航空", "華航"],
     "BR": ["eva air", "長榮"],
     "JX": ["starlux", "星宇"],
@@ -73,7 +74,6 @@ def parse_price_twd(raw_price: Any, usd_to_twd: float) -> Optional[int]:
     val = int(m.group(1).replace(",", ""))
     if val <= 0:
         return None
-    # 若 Google Flights 在美國雲端機房回傳美元，依設定匯率換算為台幣
     upper = text.upper()
     if ("NT$" not in upper) and ("TWD" not in upper) and ("$" in text or "USD" in upper):
         if val < 2000:
@@ -93,7 +93,6 @@ def fetch_one_way_fast_flights(
     best_by_airline: Dict[str, Dict[str, Any]] = {}
 
     try:
-        # 優先嘗試 fast-flights v3 API
         from fast_flights import FlightQuery, Passengers, create_query, get_flights
 
         query = create_query(
@@ -113,7 +112,6 @@ def fetch_one_way_fast_flights(
         res = get_flights(query)
         flights = getattr(res, "flights", None) or []
     except ImportError:
-        # 向下相容 fast-flights v2 API
         from fast_flights import FlightData, Passengers, get_flights
 
         res = get_flights(
@@ -175,7 +173,7 @@ def fetch_one_way_serpapi(
         "departure_id": origin,
         "arrival_id": dest,
         "outbound_date": flight_date,
-        "type": "2",  # 2 = One way
+        "type": "2",
         "currency": "TWD",
         "hl": "zh-tw",
         "gl": "tw",
@@ -183,7 +181,7 @@ def fetch_one_way_serpapi(
         "api_key": api_key,
     }
     if nonstop_only:
-        params["stops"] = "1"  # SerpApi: 1 = Nonstop only
+        params["stops"] = "1"
 
     resp = requests.get("https://serpapi.com/search", params=params, timeout=30)
     resp.raise_for_status()
@@ -229,9 +227,10 @@ def fetch_one_way_serpapi(
 
 
 def main():
-    parser = argparse.ArgumentParser(description="抓取多航空單程最低價並輸出 docs/data.json")
+    parser = argparse.ArgumentParser(description="3 併發多航空抓價並輸出 docs/data.json")
     parser.add_argument("--route", type=str, default="", help="僅更新指定航點代碼（例如 NRT），留空則更新全部啟用航線")
     parser.add_argument("--days", type=int, default=0, help="覆寫往前掃描天數（預設讀 config.json）")
+    parser.add_argument("--workers", type=int, default=0, help="覆寫併發執行緒數量（預設讀 config.json，建議 3）")
     parser.add_argument("--engine", type=str, default="auto", choices=["auto", "fast_flights", "serpapi"])
     args = parser.parse_args()
 
@@ -241,11 +240,14 @@ def main():
 
     origin = cfg.get("origin", "TPE")
     allowed_codes = list(cfg.get("airlines", {}).keys())
+    allowed_set = set(allowed_codes)
     nonstop_only = bool(cfg.get("nonstop_only", True))
     usd_to_twd = float(cfg.get("usd_to_twd_fallback", 32.5))
-    delay_min, delay_max = cfg.get("request_delay_sec", [1.2, 2.4])
+    delay_min, delay_max = cfg.get("request_delay_sec", [0.8, 1.6])
     scan_days = args.days if args.days > 0 else int(cfg.get("scan_days_ahead", 90))
     start_offset = int(cfg.get("start_offset_days", 3))
+    max_workers = args.workers if args.workers > 0 else int(cfg.get("max_workers", 3))
+    max_workers = max(1, min(max_workers, 6))
 
     serpapi_key = os.environ.get("SERPAPI_API_KEY", "").strip()
     if args.engine == "serpapi" or (args.engine == "auto" and serpapi_key):
@@ -258,17 +260,63 @@ def main():
 
     today = datetime.now(TAIPEI_TZ).date()
     target_dates = [(today + timedelta(days=start_offset + i)).isoformat() for i in range(scan_days)]
+    valid_set = set(target_dates)
     display_months = sorted({d[:7] for d in target_dates})
 
     target_route_filter = args.route.strip().upper()
-    routes_cfg = [r for r in cfg.get("routes", []) if r.get("enabled", True)]
+    enabled_routes = [r for r in cfg.get("routes", []) if r.get("enabled", True)]
+    enabled_codes = {r["code"].upper() for r in enabled_routes}
     if target_route_filter:
         routes_cfg = [r for r in cfg.get("routes", []) if r["code"].upper() == target_route_filter]
+    else:
+        routes_cfg = enabled_routes
 
-    routes_out = dict(existing_routes)
+    # 僅保留目前啟用航線與允許航空公司的舊快取（自動清掉已移除的航空如 CX 與停用航點）
+    routes_out: Dict[str, Any] = {}
+    for code, rdata in existing_routes.items():
+        if code not in enabled_codes:
+            continue
+        ob_clean = {
+            dt: {ac: info for ac, info in fares.items() if ac in allowed_set}
+            for dt, fares in rdata.get("outbound", {}).items()
+            if dt in valid_set
+        }
+        ib_clean = {
+            dt: {ac: info for ac, info in fares.items() if ac in allowed_set}
+            for dt, fares in rdata.get("inbound", {}).items()
+            if dt in valid_set
+        }
+        routes_out[code] = {
+            "code": code,
+            "name": rdata.get("name", code),
+            "region": rdata.get("region", ""),
+            "outbound": {k: v for k, v in ob_clean.items() if v},
+            "inbound": {k: v for k, v in ib_clean.items() if v},
+        }
+
     warnings: List[str] = []
+    lock = threading.Lock()
 
-    print(f"[開始更新] 引擎={engine} | 航線數={len(routes_cfg)} | 天數={scan_days}")
+    print(
+        f"[開始更新] 引擎={engine} | 併發={max_workers} | 航線={len(routes_cfg)} 條 | "
+        f"天數={scan_days} | 航空={','.join(allowed_codes)}"
+    )
+
+    def fetch_task(direction: str, dep_ap: str, arr_ap: str, d: str) -> Tuple[str, str, Optional[Dict[str, Any]], Optional[str]]:
+        try:
+            if engine == "serpapi":
+                fares = fetch_one_way_serpapi(
+                    serpapi_key, dep_ap, arr_ap, d, allowed_codes, nonstop_only, usd_to_twd
+                )
+            else:
+                fares = fetch_one_way_fast_flights(
+                    dep_ap, arr_ap, d, allowed_codes, nonstop_only, usd_to_twd
+                )
+            time.sleep(random.uniform(delay_min, delay_max))
+            return direction, d, fares, None
+        except Exception as exc:
+            time.sleep(random.uniform(delay_min, delay_max))
+            return direction, d, None, f"{dep_ap}-{arr_ap} {d} 抓取失敗：{exc}"
 
     for r in routes_cfg:
         code = r["code"].upper()
@@ -276,46 +324,41 @@ def main():
         outbound_map = dict(prev_route.get("outbound", {}))
         inbound_map = dict(prev_route.get("inbound", {}))
 
-        # 清理過期日期
-        valid_set = set(target_dates)
-        outbound_map = {k: v for k, v in outbound_map.items() if k in valid_set}
-        inbound_map = {k: v for k, v in inbound_map.items() if k in valid_set}
-
+        tasks = []
         for d in target_dates:
-            for direction, dep_ap, arr_ap, store in [
-                ("outbound", origin, code, outbound_map),
-                ("inbound", code, origin, inbound_map),
-            ]:
-                try:
-                    if engine == "serpapi":
-                        fares = fetch_one_way_serpapi(
-                            serpapi_key, dep_ap, arr_ap, d, allowed_codes, nonstop_only, usd_to_twd
-                        )
-                    else:
-                        fares = fetch_one_way_fast_flights(
-                            dep_ap, arr_ap, d, allowed_codes, nonstop_only, usd_to_twd
-                        )
-                    if fares:
-                        store[d] = fares
-                except Exception as exc:
-                    msg = f"{dep_ap}-{arr_ap} {d} 抓取失敗：{exc}"
-                    warnings.append(msg)
-                    print(f"  [略過並保留舊資料] {msg}")
-                time.sleep(random.uniform(delay_min, delay_max))
+            tasks.append(("outbound", origin, code, d))
+            tasks.append(("inbound", code, origin, d))
+
+        t0 = time.time()
+        with ThreadPoolExecutor(max_workers=max_workers) as pool:
+            futures = [pool.submit(fetch_task, *t) for t in tasks]
+            for fut in as_completed(futures):
+                direction, d, fares, err = fut.result()
+                with lock:
+                    if err:
+                        warnings.append(err)
+                    elif fares:
+                        if direction == "outbound":
+                            outbound_map[d] = fares
+                        else:
+                            inbound_map[d] = fares
 
         routes_out[code] = {
             "code": code,
             "name": r["name"],
             "region": r["region"],
-            "outbound": outbound_map,
-            "inbound": inbound_map,
+            "outbound": dict(sorted(outbound_map.items())),
+            "inbound": dict(sorted(inbound_map.items())),
         }
-        print(f"  完成 {code} ({r['name']})：去程 {len(outbound_map)} 天 / 回程 {len(inbound_map)} 天")
+        elapsed = time.time() - t0
+        print(
+            f"  完成 {code} ({r['name']})｜去程 {len(outbound_map)} 天 / 回程 {len(inbound_map)} 天｜耗時 {elapsed:.1f} 秒"
+        )
 
     output_payload = {
         "is_sample": False,
         "updated_at": datetime.now(TAIPEI_TZ).strftime("%Y-%m-%d %H:%M"),
-        "engine": engine,
+        "engine": f"{engine} ({max_workers}x)",
         "origin": origin,
         "origin_name": cfg.get("origin_name", "台北桃園"),
         "currency": cfg.get("currency", "TWD"),
@@ -326,8 +369,7 @@ def main():
         "holidays": cfg.get("holidays", []),
         "route_list": [
             {"code": r["code"], "name": r["name"], "region": r["region"]}
-            for r in cfg.get("routes", [])
-            if r.get("enabled", True) or r["code"] in routes_out
+            for r in enabled_routes
         ],
         "routes": routes_out,
         "warnings_count": len(warnings),
