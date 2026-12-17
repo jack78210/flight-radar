@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """
-多航空低價機票抓價引擎（3 執行緒併發加速版，相容 fast-flights v3 / v2）
+多航空低價機票抓價引擎（fli 引擎＋3 執行緒併發加速版，適用 GitHub Actions 免費雲端排程）
 支援追蹤：台灣虎航 (IT)、樂桃 (MM)、中華航空 (CI)、長榮航空 (BR)、星宇航空 (JX)
+
+預設模式：使用開源 flights (fli) 套件（內建瀏覽器 TLS 偽裝與 SOCS Consent Cookie，無須 API Key）
+備援模式：若設定環境變數 SERPAPI_API_KEY，會自動切換改用 SerpApi Google Flights 引擎
 """
 
 import argparse
@@ -25,7 +28,7 @@ OUTPUT_PATH = ROOT / "docs" / "data.json"
 
 TAIPEI_TZ = timezone(timedelta(hours=8))
 
-# 航空公司名稱模糊比對表（對應 Google Flights 回傳之中英文名稱）
+# 航空公司名稱模糊比對表（當無法直接取得兩碼 IATA 時備援比對）
 AIRLINE_PATTERNS = {
     "IT": ["tigerair", "台灣虎航", "虎航"],
     "MM": ["peach", "樂桃"],
@@ -36,6 +39,7 @@ AIRLINE_PATTERNS = {
 
 _DEBUG_PRINTED = False
 _DEBUG_LOCK = threading.Lock()
+_THREAD_LOCAL = threading.local()
 
 
 def load_json(path: Path, default: Any) -> Any:
@@ -50,9 +54,10 @@ def load_json(path: Path, default: Any) -> Any:
 def match_airline_code(raw_name: str, allowed_codes: List[str]) -> Optional[str]:
     if not raw_name:
         return None
+    up = raw_name.strip().upper()
+    if up in allowed_codes:
+        return up
     low = raw_name.strip().lower()
-    if low.upper() in allowed_codes:
-        return low.upper()
     for code in allowed_codes:
         for pat in AIRLINE_PATTERNS.get(code, []):
             if pat in low:
@@ -60,69 +65,54 @@ def match_airline_code(raw_name: str, allowed_codes: List[str]) -> Optional[str]
     return None
 
 
-def parse_price_twd(raw_price: Any, usd_to_twd: float) -> Optional[int]:
+def convert_price_to_twd(raw_price: Any, currency: Optional[str], usd_to_twd: float) -> Optional[int]:
     if raw_price is None:
         return None
     if isinstance(raw_price, (int, float)):
-        val = int(round(raw_price))
-        if val <= 0:
+        val = float(raw_price)
+    else:
+        m = re.search(r"([0-9][0-9,]*\.?[0-9]*)", str(raw_price))
+        if not m:
             return None
-        # 若回傳純數字且小於 1500，通常是美元計價，自動換算台幣
-        if val < 1500:
-            return int(round(val * usd_to_twd))
-        return val
-    text = str(raw_price).strip()
-    if not text:
-        return None
-    m = re.search(r"([0-9][0-9,]*)", text)
-    if not m:
-        return None
-    val = int(m.group(1).replace(",", ""))
+        val = float(m.group(1).replace(",", ""))
     if val <= 0:
         return None
-    upper = text.upper()
-    if ("NT$" not in upper) and ("TWD" not in upper) and ("$" in text or "USD" in upper):
-        if val < 2000:
-            return int(round(val * usd_to_twd))
-    return val
+
+    cur = (currency or "").upper()
+    if cur == "TWD":
+        return int(round(val))
+    if cur == "USD" or (not cur and val < 1500):
+        return int(round(val * usd_to_twd))
+    return int(round(val))
 
 
-def fmt_time_field(val: Any) -> str:
-    """將 fast-flights v3 的 SimpleDatetime 物件或字串統一格式化為 HH:MM。"""
-    if val is None:
+def fmt_dt(dt_obj: Any) -> str:
+    if dt_obj is None:
         return ""
-    if hasattr(val, "time") and isinstance(val.time, (tuple, list)) and len(val.time) >= 2:
-        return f"{int(val.time[0]):02d}:{int(val.time[1]):02d}"
-    if hasattr(val, "hour") and hasattr(val, "minute"):
-        return f"{int(val.hour):02d}:{int(val.minute):02d}"
-    s = str(val).strip()
+    if hasattr(dt_obj, "strftime"):
+        return dt_obj.strftime("%H:%M")
+    s = str(dt_obj).strip()
     m = re.search(r"(\d{1,2}:\d{2})", s)
     return m.group(1) if m else s[:16]
 
 
-def fmt_duration_field(val: Any) -> str:
-    if val is None:
-        return ""
-    if isinstance(val, (int, float)) and val > 0:
-        mins = int(round(val))
-        return f"{mins // 60}h{mins % 60:02d}m"
-    return str(val)[:16]
+def fmt_dur(mins: Any) -> str:
+    if isinstance(mins, (int, float)) and mins > 0:
+        m = int(round(mins))
+        return f"{m // 60}h{m % 60:02d}m"
+    return str(mins or "")[:16]
 
 
-def extract_flight_list(res: Any) -> List[Any]:
-    """相容 fast-flights v3（直接回傳 list / ResultList）與 v2（回傳物件含 .flights）。"""
-    if res is None:
-        return []
-    if isinstance(res, list):
-        return res
-    if hasattr(res, "flights") and res.flights is not None:
-        return list(res.flights)
-    if hasattr(res, "__iter__") and not isinstance(res, (str, bytes, dict)):
-        return list(res)
-    return []
+def get_fli_client():
+    client = getattr(_THREAD_LOCAL, "fli_client", None)
+    if client is None:
+        from fli.search import SearchFlights
+        client = SearchFlights()
+        _THREAD_LOCAL.fli_client = client
+    return client
 
 
-def fetch_one_way_fast_flights(
+def fetch_one_way_fli(
     origin: str,
     dest: str,
     flight_date: str,
@@ -130,83 +120,83 @@ def fetch_one_way_fast_flights(
     nonstop_only: bool,
     usd_to_twd: float,
 ) -> Dict[str, Dict[str, Any]]:
-    """使用 fast-flights 查詢單日單程各目標航空最低價（相容 v3 / v2 API）。"""
+    """使用 flights (fli) 套件查詢單日單程各目標航空最低價。"""
     global _DEBUG_PRINTED
-    best_by_airline: Dict[str, Dict[str, Any]] = {}
+    from fli.models import (
+        Airport,
+        FlightSearchFilters,
+        FlightSegment,
+        MaxStops,
+        PassengerInfo,
+        SeatType,
+        SortBy,
+    )
 
+    dep_ap = Airport[origin]
+    arr_ap = Airport[dest]
+    stops_enum = MaxStops.NON_STOP if nonstop_only else MaxStops.ANY
+
+    filters = FlightSearchFilters(
+        passenger_info=PassengerInfo(adults=1),
+        flight_segments=[
+            FlightSegment(
+                departure_airport=[[dep_ap, 0]],
+                arrival_airport=[[arr_ap, 0]],
+                travel_date=flight_date,
+            )
+        ],
+        seat_type=SeatType.ECONOMY,
+        stops=stops_enum,
+        sort_by=SortBy.CHEAPEST,
+    )
+
+    client = get_fli_client()
+    # 嘗試傳入 currency="TWD"（若該版本 search 不接受 currency 參數則自動改用預設幣別並換算）
     try:
-        from fast_flights import FlightQuery, Passengers, create_query, get_flights
-
-        fq = FlightQuery(
-            date=flight_date,
-            from_airport=origin,
-            to_airport=dest,
-            max_stops=0 if nonstop_only else 1,
-        )
-        try:
-            query = create_query(
-                flights=[fq],
-                seat="economy",
-                trip="one-way",
-                passengers=Passengers(adults=1),
-                currency="TWD",
-            )
-        except TypeError:
-            query = create_query(
-                flights=[fq],
-                seat="economy",
-                trip="one-way",
-                passengers=Passengers(adults=1),
-            )
-        res = get_flights(query)
-        flights = extract_flight_list(res)
-    except ImportError:
-        from fast_flights import FlightData, Passengers, get_flights
-
-        res = get_flights(
-            flight_data=[FlightData(date=flight_date, from_airport=origin, to_airport=dest)],
-            trip="one-way",
-            seat="economy",
-            passengers=Passengers(adults=1),
-            fetch_mode="fallback",
-        )
-        flights = extract_flight_list(res)
+        flights = client.search(filters, currency="TWD") or []
+    except TypeError:
+        flights = client.search(filters) or []
 
     with _DEBUG_LOCK:
         if not _DEBUG_PRINTED:
             _DEBUG_PRINTED = True
-            sample_repr = repr(flights[0])[:300] if flights else f"empty (res_type={type(res).__name__})"
-            print(f"[診斷] {origin}->{dest} {flight_date} 取得 {len(flights)} 筆｜首筆結構：{sample_repr}")
+            if flights:
+                f0 = flights[0]
+                leg0 = f0.legs[0] if getattr(f0, "legs", None) else None
+                al0 = getattr(getattr(leg0, "airline", None), "name", None) or getattr(leg0, "airline", None)
+                print(
+                    f"[診斷] {origin}->{dest} {flight_date} 取得 {len(flights)} 筆｜"
+                    f"首筆：airline={al0}, price={getattr(f0, 'price', None)}, "
+                    f"currency={getattr(f0, 'currency', None)}, stops={getattr(f0, 'stops', None)}"
+                )
+            else:
+                print(f"[診斷] {origin}->{dest} {flight_date} 取得 0 筆")
 
+    best_by_airline: Dict[str, Dict[str, Any]] = {}
     for f in flights:
-        # 判斷轉機次數（v3 用 len(f.flights)-1，v2 用 f.stops）
-        legs = getattr(f, "flights", None)
-        if isinstance(legs, list) and len(legs) > 0:
-            if nonstop_only and len(legs) > 1:
-                continue
-            dep_raw = getattr(legs[0], "departure", None)
-            arr_raw = getattr(legs[-1], "arrival", None)
-            total_mins = sum(getattr(leg, "duration", 0) or 0 for leg in legs if isinstance(getattr(leg, "duration", None), (int, float)))
-            dur_raw = total_mins if total_mins > 0 else getattr(legs[0], "duration", "")
-        else:
-            stops = getattr(f, "stops", 0)
-            if nonstop_only and stops not in (0, "0", "Nonstop", None):
-                continue
-            dep_raw = getattr(f, "departure", "")
-            arr_raw = getattr(f, "arrival", "")
-            dur_raw = getattr(f, "duration", "")
+        stops = getattr(f, "stops", 0)
+        if nonstop_only and stops not in (0, None):
+            continue
 
-        raw_airlines = getattr(f, "airlines", None) or getattr(f, "name", "")
-        if isinstance(raw_airlines, list):
-            airline_str = " ".join(str(x) for x in raw_airlines)
-        else:
-            airline_str = str(raw_airlines)
+        legs = getattr(f, "legs", None) or []
+        if not legs:
+            continue
 
-        code = match_airline_code(airline_str, allowed_codes)
+        first_leg = legs[0]
+        last_leg = legs[-1]
+        al_obj = getattr(first_leg, "airline", None)
+        al_code_raw = getattr(al_obj, "name", None) or ""
+        al_val_raw = getattr(al_obj, "value", None) or str(al_obj or "")
+
+        code = match_airline_code(al_code_raw, allowed_codes) or match_airline_code(al_val_raw, allowed_codes)
         if not code:
             continue
 
-        price = parse_price_twd(getattr(f, "price", None), usd_to_twd)
+        price = convert_price_to_twd(
+            getattr(f, "price", None),
+            getattr(f, "currency", None),
+            usd_to_twd,
+        )
         if not price:
             continue
 
@@ -214,9 +204,9 @@ def fetch_one_way_fast_flights(
         if prev is None or price < prev["price"]:
             best_by_airline[code] = {
                 "price": price,
-                "dep": fmt_time_field(dep_raw),
-                "arr": fmt_time_field(arr_raw),
-                "dur": fmt_duration_field(dur_raw),
+                "dep": fmt_dt(getattr(first_leg, "departure_datetime", None)),
+                "arr": fmt_dt(getattr(last_leg, "arrival_datetime", None)),
+                "dur": fmt_dur(getattr(f, "duration", None)),
             }
 
     return best_by_airline
@@ -267,7 +257,7 @@ def fetch_one_way_serpapi(
         if not code:
             continue
 
-        price = parse_price_twd(item.get("price"), usd_to_twd)
+        price = convert_price_to_twd(item.get("price"), "TWD", usd_to_twd)
         if not price:
             continue
 
@@ -276,7 +266,6 @@ def fetch_one_way_serpapi(
         dep_hm = dep_raw.split(" ")[-1] if dep_raw else ""
         arr_hm = arr_raw.split(" ")[-1] if arr_raw else ""
         mins = item.get("total_duration") or 0
-        dur = f"{mins // 60}h{mins % 60:02d}m" if mins else ""
 
         prev = best_by_airline.get(code)
         if prev is None or price < prev["price"]:
@@ -284,18 +273,18 @@ def fetch_one_way_serpapi(
                 "price": price,
                 "dep": dep_hm,
                 "arr": arr_hm,
-                "dur": dur,
+                "dur": fmt_dur(mins),
             }
 
     return best_by_airline
 
 
 def main():
-    parser = argparse.ArgumentParser(description="3 併發多航空抓價並輸出 docs/data.json")
+    parser = argparse.ArgumentParser(description="fli 3 併發多航空抓價並輸出 docs/data.json")
     parser.add_argument("--route", type=str, default="", help="僅更新指定航點代碼（例如 NRT），留空則更新全部啟用航線")
     parser.add_argument("--days", type=int, default=0, help="覆寫往前掃描天數（預設讀 config.json）")
     parser.add_argument("--workers", type=int, default=0, help="覆寫併發執行緒數量（預設讀 config.json，建議 3）")
-    parser.add_argument("--engine", type=str, default="auto", choices=["auto", "fast_flights", "serpapi"])
+    parser.add_argument("--engine", type=str, default="auto", choices=["auto", "fli", "serpapi"])
     args = parser.parse_args()
 
     cfg = load_json(CONFIG_PATH, {})
@@ -320,7 +309,7 @@ def main():
             print("錯誤：指定 serpapi 模式但未設定 SERPAPI_API_KEY", file=sys.stderr)
             sys.exit(1)
     else:
-        engine = "fast_flights"
+        engine = "fli"
 
     today = datetime.now(TAIPEI_TZ).date()
     target_dates = [(today + timedelta(days=start_offset + i)).isoformat() for i in range(scan_days)]
@@ -372,7 +361,7 @@ def main():
                     serpapi_key, dep_ap, arr_ap, d, allowed_codes, nonstop_only, usd_to_twd
                 )
             else:
-                fares = fetch_one_way_fast_flights(
+                fares = fetch_one_way_fli(
                     dep_ap, arr_ap, d, allowed_codes, nonstop_only, usd_to_twd
                 )
             time.sleep(random.uniform(delay_min, delay_max))
